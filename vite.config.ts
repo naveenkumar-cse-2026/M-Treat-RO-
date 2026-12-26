@@ -23,6 +23,8 @@ function localAdminApiPlugin(): Plugin {
         '/api/admin/services': () => import('./api/admin/services.ts'),
         '/api/admin/testimonials': () => import('./api/admin/testimonials.ts'),
         '/api/admin/advertisements': () => import('./api/admin/advertisements.ts'),
+        '/api/admin/settings': () => import('./api/admin/settings.ts'),
+        '/api/admin/enquiries': () => import('./api/admin/enquiries.ts'),
         '/api/admin/upload': () => import('./api/admin/upload.ts'),
       };
 

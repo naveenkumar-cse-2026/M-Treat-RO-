@@ -79,6 +79,7 @@ export interface ServiceItem {
   benefits: string[];
   image: string;
   sortOrder: number;
+  isEnabled?: boolean;
 }
 
 export interface Testimonial {
@@ -88,7 +89,32 @@ export interface Testimonial {
   rating: number;
   comment: string;
   isPlaceholder: boolean;
+  isApproved?: boolean;
+  isPublished?: boolean;
   createdAt?: string;
+}
+
+export interface CustomerEnquiry {
+  id: string;
+  customerName: string;
+  phone: string;
+  subject: string;
+  message: string;
+  sourcePage: string;
+  status: 'new' | 'contacted' | 'resolved';
+  createdAt: string;
+}
+
+export interface WebsiteSettings {
+  businessName: string;
+  tagline: string;
+  phoneDisplay: string;
+  whatsappNumber: string;
+  email: string;
+  addressFull: string;
+  hoursWeekdays: string;
+  hoursSunday: string;
+  mapsPlaceUrl: string;
 }
 
 export interface CategoryInfo {

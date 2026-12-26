@@ -18,7 +18,11 @@ import { ProductCard } from '../components/ProductCard';
 import { Reveal } from '../components/Reveal';
 import { AdvertisementShowcase } from '../components/AdvertisementShowcase';
 import { CATEGORY_INFO_LIST } from '../data/seedData';
-import { fetchProducts, fetchTestimonials } from '../services/dataService';
+import {
+  fetchProducts,
+  fetchTestimonials,
+  subscribeToStorefrontChanges,
+} from '../services/dataService';
 import type { Product, Testimonial } from '../types';
 import { getGeneralEnquiryUrl, getServiceEnquiryUrl } from '../utils/whatsapp';
 
@@ -86,18 +90,28 @@ export function HomePage() {
 
   useEffect(() => {
     let active = true;
-    fetchProducts().then((items) => {
-      if (!active) return;
-      const featured = items.filter((p) => p.featured);
-      setFeaturedProducts((featured.length > 0 ? featured : items).slice(0, 4));
-      setLoadingProducts(false);
-    });
-    fetchTestimonials().then((items) => {
-      if (!active) return;
-      setTestimonials(items.slice(0, 3));
-    });
+    const loadProducts = () => {
+      fetchProducts().then((items) => {
+        if (!active) return;
+        const featured = items.filter((p) => p.featured);
+        setFeaturedProducts((featured.length > 0 ? featured : items).slice(0, 4));
+        setLoadingProducts(false);
+      });
+    };
+    const loadReviews = () => {
+      fetchTestimonials().then((items) => {
+        if (!active) return;
+        setTestimonials(items.slice(0, 3));
+      });
+    };
+    loadProducts();
+    loadReviews();
+    const unsubProducts = subscribeToStorefrontChanges('products', loadProducts);
+    const unsubReviews = subscribeToStorefrontChanges('testimonials', loadReviews);
     return () => {
       active = false;
+      unsubProducts();
+      unsubReviews();
     };
   }, []);
 

@@ -10,16 +10,36 @@ import {
 } from 'lucide-react';
 import { SEO } from '../components/SEO';
 import { BUSINESS_CONFIG } from '../config/business';
+import { useToast } from '../context/ToastContext';
+import { submitCustomerEnquiry } from '../services/dataService';
 import { getContactEnquiryUrl, getGeneralEnquiryUrl } from '../utils/whatsapp';
 
 export function ContactPage() {
+  const { showToast } = useToast();
   const [customerName, setCustomerName] = useState('');
   const [phone, setPhone] = useState('');
   const [subject, setSubject] = useState('Product Enquiry');
   const [message, setMessage] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    setSubmitting(true);
+    const res = await submitCustomerEnquiry({
+      customerName: customerName.trim(),
+      phone: phone.trim(),
+      subject,
+      message: message.trim(),
+      sourcePage: 'contact',
+    });
+    setSubmitting(false);
+
+    if (res.persistedToDb) {
+      showToast('Enquiry saved. Opening WhatsApp...', 'success');
+    } else if (res.error) {
+      showToast('Opening WhatsApp to send your enquiry.', 'info');
+    }
+
     const url = getContactEnquiryUrl({
       customerName: customerName.trim(),
       phone: phone.trim(),
@@ -235,10 +255,11 @@ export function ContactPage() {
 
                   <button
                     type="submit"
-                    className="inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold text-white bg-[#102A43] hover:bg-[#1769D2] rounded-md transition-colors"
+                    disabled={submitting}
+                    className="inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold text-white bg-[#102A43] hover:bg-[#1769D2] rounded-md transition-colors disabled:opacity-60"
                   >
                     <Send className="w-4 h-4" />
-                    <span>Send via WhatsApp</span>
+                    <span>{submitting ? 'Sending...' : 'Send via WhatsApp'}</span>
                   </button>
                 </form>
               </div>

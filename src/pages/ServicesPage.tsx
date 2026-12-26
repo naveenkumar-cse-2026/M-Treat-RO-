@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { CheckCircle2, MessageCircle, Phone } from 'lucide-react';
 import { SEO } from '../components/SEO';
 import { BUSINESS_CONFIG } from '../config/business';
-import { fetchServices } from '../services/dataService';
+import { fetchServices, subscribeToStorefrontChanges } from '../services/dataService';
 import type { ServiceItem } from '../types';
 import {
   getInstallationEnquiryUrl,
@@ -26,13 +26,18 @@ export function ServicesPage() {
 
   useEffect(() => {
     let active = true;
-    fetchServices().then((items) => {
-      if (!active) return;
-      setServices(items);
-      setLoading(false);
-    });
+    const load = () => {
+      fetchServices().then((items) => {
+        if (!active) return;
+        setServices(items);
+        setLoading(false);
+      });
+    };
+    load();
+    const unsub = subscribeToStorefrontChanges('services', load);
     return () => {
       active = false;
+      unsub();
     };
   }, []);
 

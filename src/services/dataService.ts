@@ -1,4 +1,5 @@
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { BUSINESS_CONFIG } from '../config/business';
 import {
   SEED_ADVERTISEMENTS,
   SEED_PRODUCTS,
@@ -13,6 +14,7 @@ import type {
   Product,
   ServiceItem,
   Testimonial,
+  WebsiteSettings,
 } from '../types';
 
 function mapProductRow(row: Record<string, unknown>): Product {
@@ -76,6 +78,7 @@ function mapServiceRow(row: Record<string, unknown>): ServiceItem {
     benefits: Array.isArray(row.benefits) ? (row.benefits as string[]) : [],
     image: String(row.image ?? '/images/service-installation.svg'),
     sortOrder: typeof row.sort_order === 'number' ? row.sort_order : 0,
+    isEnabled: row.is_enabled !== false,
   };
 }
 
@@ -87,6 +90,8 @@ function mapTestimonialRow(row: Record<string, unknown>): Testimonial {
     rating: typeof row.rating === 'number' ? row.rating : 5,
     comment: String(row.comment ?? ''),
     isPlaceholder: Boolean(row.is_placeholder),
+    isApproved: Boolean(row.is_approved),
+    isPublished: Boolean(row.is_published),
     createdAt: row.created_at ? String(row.created_at) : undefined,
   };
 }
@@ -169,6 +174,7 @@ export async function fetchServices(): Promise<ServiceItem[]> {
   const { data, error } = await supabase
     .from('services')
     .select('*')
+    .eq('is_enabled', true)
     .order('sort_order', { ascending: true });
 
   if (error || !data || data.length === 0) {
@@ -186,6 +192,8 @@ export async function fetchTestimonials(): Promise<Testimonial[]> {
   const { data, error } = await supabase
     .from('testimonials')
     .select('*')
+    .eq('is_approved', true)
+    .eq('is_published', true)
     .order('created_at', { ascending: false });
 
   if (error || !data || data.length === 0) {
@@ -193,6 +201,97 @@ export async function fetchTestimonials(): Promise<Testimonial[]> {
   }
 
   return data.map(mapTestimonialRow);
+}
+
+export async function fetchWebsiteSettings(): Promise<WebsiteSettings> {
+  const fallback: WebsiteSettings = {
+    businessName: BUSINESS_CONFIG.officialName,
+    tagline: BUSINESS_CONFIG.tagline,
+    phoneDisplay: BUSINESS_CONFIG.phoneDisplay,
+    whatsappNumber: BUSINESS_CONFIG.whatsappNumber,
+    email: BUSINESS_CONFIG.email,
+    addressFull: BUSINESS_CONFIG.address.full,
+    hoursWeekdays: BUSINESS_CONFIG.hours.weekdays,
+    hoursSunday: BUSINESS_CONFIG.hours.sunday,
+    mapsPlaceUrl: BUSINESS_CONFIG.maps.placeUrl,
+  };
+
+  if (!isSupabaseConfigured() || !supabase) {
+    return fallback;
+  }
+
+  const { data, error } = await supabase
+    .from('website_settings')
+    .select('*')
+    .eq('id', 1)
+    .maybeSingle();
+
+  if (error || !data) {
+    return fallback;
+  }
+
+  return {
+    businessName: String(data.business_name ?? fallback.businessName),
+    tagline: String(data.tagline ?? fallback.tagline),
+    phoneDisplay: String(data.phone_display ?? fallback.phoneDisplay),
+    whatsappNumber: String(data.whatsapp_number ?? fallback.whatsappNumber),
+    email: String(data.email ?? fallback.email),
+    addressFull: String(data.address_full ?? fallback.addressFull),
+    hoursWeekdays: String(data.hours_weekdays ?? fallback.hoursWeekdays),
+    hoursSunday: String(data.hours_sunday ?? fallback.hoursSunday),
+    mapsPlaceUrl: String(data.maps_place_url ?? fallback.mapsPlaceUrl),
+  };
+}
+
+export async function submitCustomerEnquiry(input: {
+  customerName: string;
+  phone: string;
+  subject: string;
+  message: string;
+  sourcePage?: string;
+}): Promise<{ persistedToDb: boolean; error?: string }> {
+  if (!isSupabaseConfigured() || !supabase) {
+    return { persistedToDb: false };
+  }
+
+  const { error } = await supabase.from('customer_enquiries').insert({
+    customer_name: input.customerName,
+    phone: input.phone,
+    subject: input.subject,
+    message: input.message,
+    source_page: input.sourcePage || 'contact',
+  });
+
+  if (error) {
+    return { persistedToDb: false, error: error.message };
+  }
+
+  return { persistedToDb: true };
+}
+
+export function subscribeToStorefrontChanges(
+  table: 'products' | 'advertisements' | 'services' | 'testimonials' | 'website_settings',
+  onUpdate: () => void
+): () => void {
+  if (!isSupabaseConfigured() || !supabase) {
+    return () => {};
+  }
+
+  const client = supabase;
+  const channel = client
+    .channel(`public-${table}-changes`)
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table },
+      () => {
+        onUpdate();
+      }
+    )
+    .subscribe();
+
+  return () => {
+    client.removeChannel(channel);
+  };
 }
 
 export async function fetchAdvertisements(): Promise<Advertisement[]> {

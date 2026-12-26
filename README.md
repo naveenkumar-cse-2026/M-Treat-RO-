@@ -1,14 +1,13 @@
 # M TREAT RO SYSTEMS
 
-Official website and e-commerce product catalogue for **M TREAT RO SYSTEMS** (Water Purification and Water Treatment Solutions, Edappadi, Salem, Tamil Nadu).
+Official website and e-commerce platform for **M TREAT RO SYSTEMS** (Edappadi, Salem, Tamil Nadu).
 
 ## Technology Stack
 
-- **Frontend:** React 19, TypeScript, Vite
-- **Styling:** Tailwind CSS v4, Inter Typography
+- **Frontend:** React 19, TypeScript, Vite, Tailwind CSS v4, Framer Motion
 - **Routing:** React Router v7
 - **Icons:** Lucide React
-- **Backend / Auth / Storage:** Supabase (PostgreSQL + Auth + Storage + Row Level Security)
+- **Backend / Auth / Storage / Realtime:** Supabase (`VITE_SUPABASE_URL` + Publishable Key `VITE_SUPABASE_ANON_KEY`)
 
 ## Local Development
 
@@ -24,27 +23,18 @@ npm run build
 npm run preview
 ```
 
-## Environment Variables
-
-Create a `.env` file in the project root (see `.env.example`):
+## Environment Variables (Local `.env` & Vercel)
 
 ```env
 VITE_SUPABASE_URL=https://your-project-ref.supabase.co
-VITE_SUPABASE_ANON_KEY=your-supabase-anon-key
+VITE_SUPABASE_ANON_KEY=sb_publishable_your-publishable-key
 ```
 
-## Supabase Configuration
+## Supabase Admin Setup
 
-1. Create a new Supabase project.
-2. Open the **SQL Editor** and run `supabase/schema.sql`. This creates:
-   - `products`, `services`, and `testimonials` tables
-   - Row Level Security (RLS) policies allowing public read access and admin-only writes via `app_metadata.role = 'admin'`
-   - `product-images` public storage bucket with admin-only upload/update/delete policies
-3. Create an administrator user in **Authentication -> Users**.
-4. Assign the admin role in the SQL Editor:
-   ```sql
-   UPDATE auth.users
-   SET raw_app_meta_data = raw_app_meta_data || '{"role": "admin"}'::jsonb
-   WHERE email = 'servicemtreat@gmail.com';
-   ```
-5. Add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` to `.env` and restart the server.
+1. Run `supabase/admin_setup.sql` in **Supabase → SQL Editor → New Query → Run** (non-destructive; adds `admin_profiles` and RLS policies using `admin_profiles`).
+2. Create your admin user in **Supabase → Authentication → Users → Add User**:
+   - Email: `naveenkumar2k08@gmail.com`
+   - Password: *(your chosen password)*
+   - Check **Auto Confirm User** so email verification is not required.
+3. Re-run the bottom `INSERT INTO public.admin_profiles ...` statement in `supabase/admin_setup.sql` to link `naveenkumar2k08@gmail.com` as an active administrator.

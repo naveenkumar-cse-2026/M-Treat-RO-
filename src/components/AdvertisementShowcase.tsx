@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import { AnimatePresence, motion, type PanInfo } from 'framer-motion';
-import { fetchAdvertisements } from '../services/dataService';
+import { fetchAdvertisements, subscribeToStorefrontChanges } from '../services/dataService';
 import type { Advertisement } from '../types';
 
 const slideVariants = {
@@ -28,12 +28,17 @@ export function AdvertisementShowcase() {
 
   useEffect(() => {
     let active = true;
-    fetchAdvertisements().then((items) => {
-      if (!active) return;
-      setAds(items.filter((a) => a.isEnabled));
-    });
+    const loadAds = () => {
+      fetchAdvertisements().then((items) => {
+        if (!active) return;
+        setAds(items.filter((a) => a.isEnabled));
+      });
+    };
+    loadAds();
+    const unsub = subscribeToStorefrontChanges('advertisements', loadAds);
     return () => {
       active = false;
+      unsub();
     };
   }, []);
 

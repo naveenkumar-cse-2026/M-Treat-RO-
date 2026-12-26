@@ -4,7 +4,7 @@ import { Filter, Search, SlidersHorizontal, X } from 'lucide-react';
 import { SEO } from '../components/SEO';
 import { ProductCard } from '../components/ProductCard';
 import { PRODUCT_CATEGORIES } from '../data/seedData';
-import { fetchProducts } from '../services/dataService';
+import { fetchProducts, subscribeToStorefrontChanges } from '../services/dataService';
 import type { Product } from '../types';
 
 type SortOption = 'featured' | 'price-asc' | 'price-desc' | 'name-asc';
@@ -29,13 +29,18 @@ export function ProductsPage() {
 
   useEffect(() => {
     let active = true;
-    fetchProducts().then((items) => {
-      if (!active) return;
-      setProducts(items);
-      setLoading(false);
-    });
+    const load = () => {
+      fetchProducts().then((items) => {
+        if (!active) return;
+        setProducts(items);
+        setLoading(false);
+      });
+    };
+    load();
+    const unsub = subscribeToStorefrontChanges('products', load);
     return () => {
       active = false;
+      unsub();
     };
   }, []);
 

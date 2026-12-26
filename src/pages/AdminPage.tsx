@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import type { Session } from '@supabase/supabase-js';
 import {
   AlertCircle,
   ArrowDown,
   ArrowUp,
   ClipboardList,
   Copy,
+  Database,
   ExternalLink,
   Eye,
   EyeOff,
@@ -15,6 +17,7 @@ import {
   LogOut,
   Megaphone,
   Menu,
+  MessageSquare,
   Package,
   Pencil,
   Plus,
@@ -31,8 +34,10 @@ import { BrandLogo } from '../components/BrandLogo';
 import { BUSINESS_CONFIG } from '../config/business';
 import { useToast } from '../context/ToastContext';
 import { PRODUCT_CATEGORIES } from '../data/seedData';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import type {
   Advertisement,
+  CustomerEnquiry,
   Order,
   OrderItem,
   OrderStatus,
@@ -41,6 +46,7 @@ import type {
   ProductSpecification,
   ServiceItem,
   Testimonial,
+  WebsiteSettings,
 } from '../types';
 import { formatINR } from '../utils/whatsapp';
 
@@ -48,12 +54,18 @@ type AdminTab =
   | 'overview'
   | 'products'
   | 'orders'
+  | 'enquiries'
   | 'advertisements'
   | 'images'
   | 'services'
   | 'testimonials'
   | 'settings';
 type ProductSort = 'newest' | 'name-asc' | 'price-asc' | 'price-desc';
+type StorageBucket =
+  | 'product-images'
+  | 'advertisement-posters'
+  | 'service-images'
+  | 'website-assets';
 
 interface AdminPageProps {
   mode?: 'login' | 'dashboard';
@@ -115,7 +127,7 @@ const EMPTY_AD_FORM = {
   campaignType: 'Premium Water Purifier Advertisement',
   ctaLabel: 'Explore Products',
   ctaLink: '/products',
-  imageUrl: '/images/ads/ad-premium-purifier.svg',
+  imageUrl: '/images/ads/ad-1-kitchen.jpg',
   sortOrder: 1,
   isEnabled: true,
 };
@@ -128,6 +140,7 @@ const EMPTY_SERVICE_FORM = {
   benefitsText: '',
   image: '/images/service-installation.svg',
   sortOrder: 0,
+  isEnabled: true,
 };
 
 const EMPTY_TESTIMONIAL_FORM = {
@@ -137,6 +150,20 @@ const EMPTY_TESTIMONIAL_FORM = {
   rating: 5,
   comment: '',
   isPlaceholder: false,
+  isApproved: true,
+  isPublished: true,
+};
+
+const DEFAULT_SETTINGS_FORM: WebsiteSettings = {
+  businessName: BUSINESS_CONFIG.officialName,
+  tagline: BUSINESS_CONFIG.tagline,
+  phoneDisplay: BUSINESS_CONFIG.phoneDisplay,
+  whatsappNumber: BUSINESS_CONFIG.whatsappNumber,
+  email: BUSINESS_CONFIG.email,
+  addressFull: BUSINESS_CONFIG.address.full,
+  hoursWeekdays: BUSINESS_CONFIG.hours.weekdays,
+  hoursSunday: BUSINESS_CONFIG.hours.sunday,
+  mapsPlaceUrl: BUSINESS_CONFIG.maps.placeUrl,
 };
 
 function mapProductRow(row: Record<string, unknown>): Product {
@@ -175,7 +202,7 @@ function mapProductRow(row: Record<string, unknown>): Product {
     images:
       Array.isArray(row.images) && row.images.length > 0
         ? (row.images as string[])
-        : ['/images/ro-purifier.svg'],
+        : ['/images/ro-purifier.jpg'],
     featured: Boolean(row.featured),
     isNewArrival: Boolean(row.is_new_arrival),
     isPublished: row.is_published !== false,
@@ -230,6 +257,7 @@ function mapServiceRow(row: Record<string, unknown>): ServiceItem {
     benefits: Array.isArray(row.benefits) ? (row.benefits as string[]) : [],
     image: String(row.image ?? '/images/service-installation.svg'),
     sortOrder: typeof row.sort_order === 'number' ? row.sort_order : 0,
+    isEnabled: row.is_enabled !== false,
   };
 }
 
@@ -241,29 +269,34 @@ function mapTestimonialRow(row: Record<string, unknown>): Testimonial {
     rating: typeof row.rating === 'number' ? row.rating : 5,
     comment: String(row.comment ?? ''),
     isPlaceholder: Boolean(row.is_placeholder),
+    isApproved: Boolean(row.is_approved),
+    isPublished: Boolean(row.is_published),
     createdAt: row.created_at ? String(row.created_at) : undefined,
   };
 }
 
-function fileToBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = String(reader.result || '');
-      const commaIdx = result.indexOf(',');
-      resolve(commaIdx >= 0 ? result.slice(commaIdx + 1) : result);
-    };
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
+function mapEnquiryRow(row: Record<string, unknown>): CustomerEnquiry {
+  return {
+    id: String(row.id),
+    customerName: String(row.customer_name),
+    phone: String(row.phone),
+    subject: String(row.subject ?? 'General Enquiry'),
+    message: String(row.message ?? ''),
+    sourcePage: String(row.source_page ?? 'contact'),
+    status: (row.status as CustomerEnquiry['status']) || 'new',
+    createdAt: String(row.created_at),
+  };
 }
 
 export function AdminPage({ mode = 'login' }: AdminPageProps) {
+  const configured = isSupabaseConfigured();
   const { showToast } = useToast();
   const navigate = useNavigate();
 
-  const [checkingSession, setCheckingSession] = useState(true);
-  const [authenticated, setAuthenticated] = useState(false);
+  const [checkingSession, setCheckingSession] = useState(configured);
+  const [session, setSession] = useState<Session | null>(null);
+  const [isAuthorizedAdmin, setIsAuthorizedAdmin] = useState(false);
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -274,12 +307,15 @@ export function AdminPage({ mode = 'login' }: AdminPageProps) {
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [products, setProducts] = useState<Product[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
+  const [enquiries, setEnquiries] = useState<CustomerEnquiry[]>([]);
   const [advertisements, setAdvertisements] = useState<Advertisement[]>([]);
   const [services, setServices] = useState<ServiceItem[]>([]);
   const [testimonials, setTestimonials] = useState<Testimonial[]>([]);
-  const [uploadedGallery, setUploadedGallery] = useState<string[]>([]);
+  const [selectedBucket, setSelectedBucket] = useState<StorageBucket>('product-images');
+  const [bucketFiles, setBucketFiles] = useState<{ name: string; bucket: string; url: string }[]>([]);
+  const [settingsForm, setSettingsForm] = useState<WebsiteSettings>(DEFAULT_SETTINGS_FORM);
   const [loadingData, setLoadingData] = useState(false);
-  const [backendNotice, setBackendNotice] = useState<string | null>(null);
+  const [dbError, setDbError] = useState<string | null>(null);
 
   const [submitting, setSubmitting] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
@@ -297,104 +333,148 @@ export function AdminPage({ mode = 'login' }: AdminPageProps) {
   const [serviceForm, setServiceForm] = useState(EMPTY_SERVICE_FORM);
   const [testimonialForm, setTestimonialForm] = useState(EMPTY_TESTIMONIAL_FORM);
 
-  useEffect(() => {
-    let active = true;
-    fetch('/api/admin/session', { credentials: 'include' })
-      .then((res) => {
-        if (!active) return;
-        const isAuth = res.ok;
-        setAuthenticated(isAuth);
-        setCheckingSession(false);
+  const verifyAdminProfile = async (activeSession: Session | null): Promise<boolean> => {
+    if (!activeSession || !supabase) return false;
+    const { data, error } = await supabase
+      .from('admin_profiles')
+      .select('user_id, is_active')
+      .eq('user_id', activeSession.user.id)
+      .eq('is_active', true)
+      .maybeSingle();
 
-        if (mode === 'login' && isAuth) {
-          navigate('/admin/dashboard', { replace: true });
-        } else if (mode === 'dashboard' && !isAuth) {
-          navigate('/admin', { replace: true });
-        }
-      })
-      .catch(() => {
-        if (!active) return;
-        setAuthenticated(false);
+    if (error || !data) return false;
+    return true;
+  };
+
+  useEffect(() => {
+    if (!configured || !supabase) {
+      setCheckingSession(false);
+      return;
+    }
+
+    let active = true;
+
+    const syncSession = async (nextSession: Session | null) => {
+      if (!active) return;
+      setSession(nextSession);
+
+      if (!nextSession) {
+        setIsAuthorizedAdmin(false);
         setCheckingSession(false);
         if (mode === 'dashboard') {
           navigate('/admin', { replace: true });
         }
-      });
+        return;
+      }
+
+      const authorized = await verifyAdminProfile(nextSession);
+      if (!active) return;
+      setIsAuthorizedAdmin(authorized);
+      setCheckingSession(false);
+
+      if (mode === 'login' && authorized) {
+        navigate('/admin/dashboard', { replace: true });
+      } else if (mode === 'dashboard' && !authorized) {
+        navigate('/admin', { replace: true });
+      }
+    };
+
+    supabase.auth.getSession().then(({ data }) => {
+      syncSession(data.session);
+    });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      syncSession(nextSession);
+    });
+
     return () => {
       active = false;
+      subscription.unsubscribe();
     };
-  }, [mode, navigate]);
+  }, [configured, mode, navigate]);
 
   const loadAllData = async () => {
+    if (!supabase) return;
     setLoadingData(true);
-    setBackendNotice(null);
+    setDbError(null);
 
     try {
-      const [pRes, oRes, aRes, sRes, tRes] = await Promise.all([
-        fetch('/api/admin/products', { credentials: 'include' }),
-        fetch('/api/admin/orders', { credentials: 'include' }),
-        fetch('/api/admin/advertisements', { credentials: 'include' }),
-        fetch('/api/admin/services', { credentials: 'include' }),
-        fetch('/api/admin/testimonials', { credentials: 'include' }),
+      const [pRes, oRes, eRes, aRes, sRes, tRes, setRes] = await Promise.all([
+        supabase.from('products').select('*').order('created_at', { ascending: false }),
+        supabase.from('orders').select('*').order('created_at', { ascending: false }),
+        supabase.from('customer_enquiries').select('*').order('created_at', { ascending: false }),
+        supabase.from('advertisements').select('*').order('sort_order', { ascending: true }),
+        supabase.from('services').select('*').order('sort_order', { ascending: true }),
+        supabase.from('testimonials').select('*').order('created_at', { ascending: false }),
+        supabase.from('website_settings').select('*').eq('id', 1).maybeSingle(),
       ]);
 
-      if (pRes.status === 401) {
-        setAuthenticated(false);
-        navigate('/admin', { replace: true });
-        setLoadingData(false);
-        return;
+      const firstError =
+        pRes.error ||
+        oRes.error ||
+        eRes.error ||
+        aRes.error ||
+        sRes.error ||
+        tRes.error ||
+        setRes.error;
+
+      if (firstError) {
+        setDbError(firstError.message);
       }
 
-      if (pRes.status === 503) {
-        const body = await pRes.json().catch(() => ({}));
-        setBackendNotice(
-          body.error || 'Supabase server credentials are not configured yet.'
-        );
-        setLoadingData(false);
-        return;
+      setProducts((pRes.data ?? []).map(mapProductRow));
+      setOrders((oRes.data ?? []).map(mapOrderRow));
+      setEnquiries((eRes.data ?? []).map(mapEnquiryRow));
+      setAdvertisements((aRes.data ?? []).map(mapAdRow));
+      setServices((sRes.data ?? []).map(mapServiceRow));
+      setTestimonials((tRes.data ?? []).map(mapTestimonialRow));
+
+      if (setRes.data) {
+        const d = setRes.data as Record<string, unknown>;
+        setSettingsForm({
+          businessName: String(d.business_name ?? DEFAULT_SETTINGS_FORM.businessName),
+          tagline: String(d.tagline ?? DEFAULT_SETTINGS_FORM.tagline),
+          phoneDisplay: String(d.phone_display ?? DEFAULT_SETTINGS_FORM.phoneDisplay),
+          whatsappNumber: String(d.whatsapp_number ?? DEFAULT_SETTINGS_FORM.whatsappNumber),
+          email: String(d.email ?? DEFAULT_SETTINGS_FORM.email),
+          addressFull: String(d.address_full ?? DEFAULT_SETTINGS_FORM.addressFull),
+          hoursWeekdays: String(d.hours_weekdays ?? DEFAULT_SETTINGS_FORM.hoursWeekdays),
+          hoursSunday: String(d.hours_sunday ?? DEFAULT_SETTINGS_FORM.hoursSunday),
+          mapsPlaceUrl: String(d.maps_place_url ?? DEFAULT_SETTINGS_FORM.mapsPlaceUrl),
+        });
       }
-
-      const [pJson, oJson, aJson, sJson, tJson] = await Promise.all([
-        pRes.json(),
-        oRes.json(),
-        aRes.json(),
-        sRes.json(),
-        tRes.json(),
-      ]);
-
-      const loadedProducts: Product[] = Array.isArray(pJson.data)
-        ? pJson.data.map(mapProductRow)
-        : [];
-      const loadedAds: Advertisement[] = Array.isArray(aJson.data)
-        ? aJson.data.map(mapAdRow)
-        : [];
-
-      setProducts(loadedProducts);
-      setOrders(Array.isArray(oJson.data) ? oJson.data.map(mapOrderRow) : []);
-      setAdvertisements(loadedAds);
-      setServices(Array.isArray(sJson.data) ? sJson.data.map(mapServiceRow) : []);
-      setTestimonials(Array.isArray(tJson.data) ? tJson.data.map(mapTestimonialRow) : []);
-
-      const imgs = new Set<string>();
-      for (const p of loadedProducts) {
-        for (const img of p.images) imgs.add(img);
-      }
-      for (const a of loadedAds) {
-        if (a.imageUrl) imgs.add(a.imageUrl);
-      }
-      setUploadedGallery((prev) => Array.from(new Set([...prev, ...imgs])));
-    } catch {
-      setBackendNotice('Unable to reach admin API endpoints.');
+    } catch (err) {
+      setDbError(err instanceof Error ? err.message : 'Unable to load Supabase data.');
     } finally {
       setLoadingData(false);
     }
   };
 
+  const loadBucketFiles = async (bucket: StorageBucket) => {
+    if (!supabase) return;
+    const client = supabase;
+    const { data, error } = await client.storage.from(bucket).list('', {
+      limit: 100,
+      sortBy: { column: 'created_at', order: 'desc' },
+    });
+    if (error || !data) return;
+    const files = data
+      .filter((f) => f.name && !f.name.endsWith('/'))
+      .map((f) => {
+        const { data: pub } = client.storage.from(bucket).getPublicUrl(f.name);
+        return { name: f.name, bucket, url: pub.publicUrl };
+      });
+    setBucketFiles(files);
+  };
+
   useEffect(() => {
-    if (authenticated && mode === 'dashboard') {
+    if (isAuthorizedAdmin && mode === 'dashboard') {
       loadAllData();
+      loadBucketFiles(selectedBucket);
     }
-  }, [authenticated, mode]);
+  }, [isAuthorizedAdmin, mode, selectedBucket]);
 
   const calculatedDiscountPct = useMemo(() => {
     const orig = Number(productForm.originalPrice);
@@ -446,72 +526,75 @@ export function AdminPage({ mode = 'login' }: AdminPageProps) {
 
   const handleLogin = async (e: FormEvent) => {
     e.preventDefault();
+    if (!supabase) return;
     setAuthError('');
     setSubmitting(true);
 
-    try {
-      const res = await fetch('/api/admin/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ email: email.trim(), password }),
-      });
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: email.trim(),
+      password,
+    });
 
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setAuthError(body.error || 'Invalid administrator email or password.');
-        setShakeLogin(false);
-        window.requestAnimationFrame(() => setShakeLogin(true));
-        setSubmitting(false);
-        return;
-      }
-
-      setPassword('');
-      setAuthenticated(true);
-      showToast('Admin access granted', 'success');
-      navigate('/admin/dashboard', { replace: true });
-    } catch {
-      setAuthError('Unable to reach authentication server.');
-    } finally {
+    if (error || !data.session) {
+      setAuthError(error?.message || 'Invalid administrator email or password.');
+      setShakeLogin(false);
+      window.requestAnimationFrame(() => setShakeLogin(true));
       setSubmitting(false);
+      return;
     }
+
+    const authorized = await verifyAdminProfile(data.session);
+    if (!authorized) {
+      await supabase.auth.signOut();
+      setAuthError(
+        'This account is not authorized as an administrator in admin_profiles.'
+      );
+      setShakeLogin(false);
+      window.requestAnimationFrame(() => setShakeLogin(true));
+      setSubmitting(false);
+      return;
+    }
+
+    setPassword('');
+    setSubmitting(false);
+    showToast('Admin access granted', 'success');
+    navigate('/admin/dashboard', { replace: true });
   };
 
   const handleLogout = async () => {
-    await fetch('/api/admin/logout', {
-      method: 'POST',
-      credentials: 'include',
-    });
-    setAuthenticated(false);
+    if (!supabase) return;
+    await supabase.auth.signOut();
+    setSession(null);
+    setIsAuthorizedAdmin(false);
     showToast('Logged out', 'info');
     navigate('/admin', { replace: true });
   };
 
-  const uploadFilesToServer = async (files: FileList | null): Promise<string[]> => {
-    if (!files || files.length === 0) return [];
+  const uploadFilesToStorage = async (
+    files: FileList | null,
+    bucket: StorageBucket
+  ): Promise<string[]> => {
+    if (!files || files.length === 0 || !supabase) return [];
     setUploadingImage(true);
-    const uploadedUrls: string[] = [];
+    const urls: string[] = [];
 
     try {
       for (const file of Array.from(files)) {
-        const base64Data = await fileToBase64(file);
-        const res = await fetch('/api/admin/upload', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
-          body: JSON.stringify({
-            fileName: file.name,
-            contentType: file.type || 'image/png',
-            base64Data,
-          }),
-        });
-        const body = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(body.error || 'Upload failed');
-        uploadedUrls.push(body.url);
+        const ext = file.name.split('.').pop() || 'png';
+        const filePath = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+        const { error: uploadError } = await supabase.storage
+          .from(bucket)
+          .upload(filePath, file, { upsert: true });
+
+        if (uploadError) throw uploadError;
+
+        const { data: pub } = supabase.storage.from(bucket).getPublicUrl(filePath);
+        urls.push(pub.publicUrl);
       }
-      setUploadedGallery((prev) => Array.from(new Set([...uploadedUrls, ...prev])));
-      showToast('Image uploaded successfully', 'success');
-      return uploadedUrls;
+
+      await loadBucketFiles(bucket);
+      showToast('Image uploaded to Supabase Storage', 'success');
+      return urls;
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to upload image.', 'error');
       return [];
@@ -520,22 +603,20 @@ export function AdminPage({ mode = 'login' }: AdminPageProps) {
     }
   };
 
-  const handleProductImageUpload = async (files: FileList | null) => {
-    const urls = await uploadFilesToServer(files);
-    if (urls.length > 0) {
-      setProductForm((prev) => ({ ...prev, images: [...prev.images, ...urls] }));
-    }
-  };
-
-  const handleAdImageUpload = async (files: FileList | null) => {
-    const urls = await uploadFilesToServer(files);
-    if (urls.length > 0) {
-      setAdForm((prev) => ({ ...prev, imageUrl: urls[0] }));
+  const handleDeleteBucketFile = async (bucket: string, path: string) => {
+    if (!supabase) return;
+    const { error } = await supabase.storage.from(bucket).remove([path]);
+    if (error) {
+      showToast(error.message, 'error');
+    } else {
+      showToast('Image deleted from Storage', 'success');
+      await loadBucketFiles(selectedBucket);
     }
   };
 
   const handleSaveProduct = async (e: FormEvent) => {
     e.preventDefault();
+    if (!supabase) return;
     setSubmitting(true);
 
     const cleanSpecs = productForm.specifications.filter(
@@ -562,7 +643,7 @@ export function AdminPage({ mode = 'login' }: AdminPageProps) {
       selling_price: sellNum,
       discount_price: discNum,
       variants,
-      images: productForm.images.length > 0 ? productForm.images : ['/images/ro-purifier.svg'],
+      images: productForm.images.length > 0 ? productForm.images : ['/images/ro-purifier.jpg'],
       featured: productForm.featured,
       is_new_arrival: productForm.isNewArrival,
       is_published: productForm.isPublished,
@@ -576,15 +657,11 @@ export function AdminPage({ mode = 'login' }: AdminPageProps) {
     };
 
     try {
-      const res = await fetch('/api/admin/products', {
-        method: productForm.id ? 'PUT' : 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify(productForm.id ? { id: productForm.id, payload } : payload),
-      });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(body.error || 'Unable to save product.');
+      const { error } = productForm.id
+        ? await supabase.from('products').update(payload).eq('id', productForm.id)
+        : await supabase.from('products').insert(payload);
 
+      if (error) throw error;
       showToast(productForm.id ? 'Product updated' : 'Product added', 'success');
       setProductForm(EMPTY_PRODUCT_FORM);
       setShowProductForm(false);
@@ -597,15 +674,10 @@ export function AdminPage({ mode = 'login' }: AdminPageProps) {
   };
 
   const handleDeleteProduct = async (id: string) => {
-    const res = await fetch('/api/admin/products', {
-      method: 'DELETE',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({ id }),
-    });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      showToast(body.error || 'Delete failed', 'error');
+    if (!supabase) return;
+    const { error } = await supabase.from('products').delete().eq('id', id);
+    if (error) {
+      showToast(error.message, 'error');
     } else {
       showToast('Product deleted', 'success');
       await loadAllData();
@@ -614,6 +686,7 @@ export function AdminPage({ mode = 'login' }: AdminPageProps) {
 
   const handleSaveAd = async (e: FormEvent) => {
     e.preventDefault();
+    if (!supabase) return;
     setSubmitting(true);
 
     const payload = {
@@ -629,15 +702,11 @@ export function AdminPage({ mode = 'login' }: AdminPageProps) {
     };
 
     try {
-      const res = await fetch('/api/admin/advertisements', {
-        method: adForm.id ? 'PUT' : 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify(adForm.id ? { id: adForm.id, payload } : payload),
-      });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(body.error || 'Unable to save advertisement.');
+      const { error } = adForm.id
+        ? await supabase.from('advertisements').update(payload).eq('id', adForm.id)
+        : await supabase.from('advertisements').insert(payload);
 
+      if (error) throw error;
       showToast(adForm.id ? 'Advertisement updated' : 'Advertisement published', 'success');
       setAdForm(EMPTY_AD_FORM);
       await loadAllData();
@@ -649,68 +718,71 @@ export function AdminPage({ mode = 'login' }: AdminPageProps) {
   };
 
   const handleToggleAd = async (ad: Advertisement) => {
-    const res = await fetch('/api/admin/advertisements', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({
-        id: ad.id,
-        payload: { is_enabled: !ad.isEnabled, updated_at: new Date().toISOString() },
-      }),
-    });
-    if (res.ok) {
+    if (!supabase) return;
+    const { error } = await supabase
+      .from('advertisements')
+      .update({ is_enabled: !ad.isEnabled, updated_at: new Date().toISOString() })
+      .eq('id', ad.id);
+    if (error) {
+      showToast(error.message, 'error');
+    } else {
       showToast(`Advertisement ${ad.isEnabled ? 'disabled' : 'enabled'}`, 'success');
       await loadAllData();
     }
   };
 
   const handleMoveAdOrder = async (ad: Advertisement, delta: number) => {
+    if (!supabase) return;
     const nextOrder = Math.max(0, ad.sortOrder + delta);
-    const res = await fetch('/api/admin/advertisements', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({
-        id: ad.id,
-        payload: { sort_order: nextOrder, updated_at: new Date().toISOString() },
-      }),
-    });
-    if (res.ok) {
-      await loadAllData();
-    }
+    const { error } = await supabase
+      .from('advertisements')
+      .update({ sort_order: nextOrder, updated_at: new Date().toISOString() })
+      .eq('id', ad.id);
+    if (!error) await loadAllData();
   };
 
   const handleDeleteAd = async (id: string) => {
-    const res = await fetch('/api/admin/advertisements', {
-      method: 'DELETE',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({ id }),
-    });
-    if (res.ok) {
+    if (!supabase) return;
+    const { error } = await supabase.from('advertisements').delete().eq('id', id);
+    if (error) {
+      showToast(error.message, 'error');
+    } else {
       showToast('Advertisement deleted', 'success');
       await loadAllData();
     }
   };
 
   const handleOrderStatusChange = async (orderId: string, status: OrderStatus) => {
-    const res = await fetch('/api/admin/orders', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({ id: orderId, status }),
-    });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      showToast(body.error || 'Failed to update order status', 'error');
+    if (!supabase) return;
+    const { error } = await supabase
+      .from('orders')
+      .update({ status, updated_at: new Date().toISOString() })
+      .eq('id', orderId);
+    if (error) {
+      showToast(error.message, 'error');
     } else {
       showToast(`Order status updated to ${status}`, 'success');
       await loadAllData();
     }
   };
 
+  const handleEnquiryStatusChange = async (
+    id: string,
+    status: CustomerEnquiry['status']
+  ) => {
+    if (!supabase) return;
+    const { error } = await supabase.from('customer_enquiries').update({ status }).eq('id', id);
+    if (error) {
+      showToast(error.message, 'error');
+    } else {
+      showToast(`Enquiry marked as ${status}`, 'success');
+      await loadAllData();
+    }
+  };
+
   const handleSaveService = async (e: FormEvent) => {
     e.preventDefault();
+    if (!supabase) return;
     setSubmitting(true);
 
     const benefits = serviceForm.benefitsText
@@ -725,18 +797,16 @@ export function AdminPage({ mode = 'login' }: AdminPageProps) {
       benefits,
       image: serviceForm.image.trim() || '/images/service-installation.svg',
       sort_order: Number(serviceForm.sortOrder) || 0,
+      is_enabled: serviceForm.isEnabled,
+      updated_at: new Date().toISOString(),
     };
 
     try {
-      const res = await fetch('/api/admin/services', {
-        method: serviceForm.id ? 'PUT' : 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify(serviceForm.id ? { id: serviceForm.id, payload } : payload),
-      });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(body.error || 'Unable to save service.');
+      const { error } = serviceForm.id
+        ? await supabase.from('services').update(payload).eq('id', serviceForm.id)
+        : await supabase.from('services').insert(payload);
 
+      if (error) throw error;
       showToast('Service saved', 'success');
       setServiceForm(EMPTY_SERVICE_FORM);
       await loadAllData();
@@ -747,14 +817,26 @@ export function AdminPage({ mode = 'login' }: AdminPageProps) {
     }
   };
 
+  const handleToggleService = async (srv: ServiceItem) => {
+    if (!supabase) return;
+    const { error } = await supabase
+      .from('services')
+      .update({ is_enabled: srv.isEnabled === false, updated_at: new Date().toISOString() })
+      .eq('id', srv.id);
+    if (error) {
+      showToast(error.message, 'error');
+    } else {
+      showToast(`Service ${srv.isEnabled === false ? 'enabled' : 'disabled'}`, 'success');
+      await loadAllData();
+    }
+  };
+
   const handleDeleteService = async (id: string) => {
-    const res = await fetch('/api/admin/services', {
-      method: 'DELETE',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({ id }),
-    });
-    if (res.ok) {
+    if (!supabase) return;
+    const { error } = await supabase.from('services').delete().eq('id', id);
+    if (error) {
+      showToast(error.message, 'error');
+    } else {
       showToast('Service deleted', 'success');
       await loadAllData();
     }
@@ -762,6 +844,7 @@ export function AdminPage({ mode = 'login' }: AdminPageProps) {
 
   const handleSaveTestimonial = async (e: FormEvent) => {
     e.preventDefault();
+    if (!supabase) return;
     setSubmitting(true);
 
     const payload = {
@@ -770,53 +853,134 @@ export function AdminPage({ mode = 'login' }: AdminPageProps) {
       rating: Number(testimonialForm.rating) || 5,
       comment: testimonialForm.comment.trim(),
       is_placeholder: testimonialForm.isPlaceholder,
+      is_approved: testimonialForm.isApproved,
+      is_published: testimonialForm.isPublished,
+      updated_at: new Date().toISOString(),
     };
 
     try {
-      const res = await fetch('/api/admin/testimonials', {
-        method: testimonialForm.id ? 'PUT' : 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify(
-          testimonialForm.id ? { id: testimonialForm.id, payload } : payload
-        ),
-      });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(body.error || 'Unable to save testimonial.');
+      const { error } = testimonialForm.id
+        ? await supabase.from('testimonials').update(payload).eq('id', testimonialForm.id)
+        : await supabase.from('testimonials').insert(payload);
 
-      showToast('Testimonial saved', 'success');
+      if (error) throw error;
+      showToast('Review saved', 'success');
       setTestimonialForm(EMPTY_TESTIMONIAL_FORM);
       await loadAllData();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to save testimonial.', 'error');
+      showToast(err instanceof Error ? err.message : 'Unable to save review.', 'error');
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleDeleteTestimonial = async (id: string) => {
-    const res = await fetch('/api/admin/testimonials', {
-      method: 'DELETE',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({ id }),
-    });
-    if (res.ok) {
-      showToast('Testimonial deleted', 'success');
+  const handleToggleReviewField = async (
+    t: Testimonial,
+    field: 'is_approved' | 'is_published',
+    nextVal: boolean
+  ) => {
+    if (!supabase) return;
+    const { error } = await supabase
+      .from('testimonials')
+      .update({ [field]: nextVal, updated_at: new Date().toISOString() })
+      .eq('id', t.id);
+    if (error) {
+      showToast(error.message, 'error');
+    } else {
+      showToast('Review status updated', 'success');
       await loadAllData();
     }
   };
 
+  const handleDeleteTestimonial = async (id: string) => {
+    if (!supabase) return;
+    const { error } = await supabase.from('testimonials').delete().eq('id', id);
+    if (error) {
+      showToast(error.message, 'error');
+    } else {
+      showToast('Review deleted', 'success');
+      await loadAllData();
+    }
+  };
+
+  const handleSaveSettings = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!supabase) return;
+    setSubmitting(true);
+
+    try {
+      const { error } = await supabase.from('website_settings').upsert(
+        {
+          id: 1,
+          business_name: settingsForm.businessName.trim(),
+          tagline: settingsForm.tagline.trim(),
+          phone_display: settingsForm.phoneDisplay.trim(),
+          whatsapp_number: settingsForm.whatsappNumber.trim(),
+          email: settingsForm.email.trim(),
+          address_full: settingsForm.addressFull.trim(),
+          hours_weekdays: settingsForm.hoursWeekdays.trim(),
+          hours_sunday: settingsForm.hoursSunday.trim(),
+          maps_place_url: settingsForm.mapsPlaceUrl.trim(),
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'id' }
+      );
+      if (error) throw error;
+      showToast('Website settings saved to Supabase', 'success');
+      await loadAllData();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to save settings.', 'error');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (!configured) {
+    return (
+      <>
+        <SEO
+          title="Supabase Configuration Required | M Treat RO Systems"
+          description="Configure VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to enable the Admin Dashboard."
+        />
+        <div className="min-h-screen flex flex-col bg-[#F4F9FC]">
+          <header className="bg-white border-b border-slate-200 px-4 sm:px-8 h-16 flex items-center justify-between">
+            <BrandLogo />
+            <Link
+              to="/"
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-[#1769D2] hover:text-[#102A43]"
+            >
+              <span>Back to Storefront</span>
+              <ExternalLink className="w-4 h-4" />
+            </Link>
+          </header>
+          <div className="flex-1 flex items-center justify-center p-4">
+            <div className="max-w-xl w-full bg-white border border-slate-200 rounded-lg p-8 shadow-xs">
+              <div className="flex items-center gap-3 text-[#102A43]">
+                <Database className="w-6 h-6 text-[#1769D2]" />
+                <h1 className="text-xl font-bold">Supabase Environment Variables Required</h1>
+              </div>
+              <p className="mt-3 text-sm text-slate-600 leading-relaxed">
+                Add <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code> (your
+                Supabase Publishable Key) to your <code>.env</code> file or Vercel Environment
+                Variables, then reload.
+              </p>
+            </div>
+          </div>
+        </div>
+      </>
+    );
+  }
+
   if (checkingSession) {
     return (
       <div className="min-h-screen flex items-center justify-center text-sm text-slate-600">
-        Checking session...
+        Verifying administrator session...
       </div>
     );
   }
 
   // ADMIN LOGIN PAGE (/admin)
-  if (mode === 'login' || !authenticated) {
+  if (mode === 'login' || !session || !isAuthorizedAdmin) {
     return (
       <>
         <SEO
@@ -860,7 +1024,7 @@ export function AdminPage({ mode = 'login' }: AdminPageProps) {
                     htmlFor="admin-email"
                     className="block text-xs font-semibold uppercase tracking-wider text-[#102A43] mb-1.5"
                   >
-                    Admin Email / Username
+                    Admin Email
                   </label>
                   <input
                     id="admin-email"
@@ -907,7 +1071,7 @@ export function AdminPage({ mode = 'login' }: AdminPageProps) {
                   disabled={submitting}
                   className="w-full py-2.5 text-sm font-semibold text-white bg-[#102A43] hover:bg-[#1769D2] rounded-md transition-colors active:scale-[0.98] disabled:opacity-60"
                 >
-                  {submitting ? 'Verifying...' : 'Login'}
+                  {submitting ? 'Signing in...' : 'Login'}
                 </button>
               </form>
             </div>
@@ -924,10 +1088,11 @@ export function AdminPage({ mode = 'login' }: AdminPageProps) {
     { id: 'overview', label: 'Dashboard Overview', icon: LayoutDashboard },
     { id: 'products', label: `Products & Pricing (${products.length})`, icon: Package },
     { id: 'orders', label: `Orders (${orders.length})`, icon: ClipboardList },
+    { id: 'enquiries', label: `Enquiries (${enquiries.length})`, icon: MessageSquare },
     { id: 'advertisements', label: `Advertisements (${advertisements.length})`, icon: Megaphone },
     { id: 'images', label: 'Image Management', icon: ImageIcon },
     { id: 'services', label: 'Service Management', icon: Wrench },
-    { id: 'testimonials', label: 'Website Content', icon: Star },
+    { id: 'testimonials', label: 'Customer Reviews', icon: Star },
     { id: 'settings', label: 'Website Settings', icon: Settings },
   ];
 
@@ -946,7 +1111,6 @@ export function AdminPage({ mode = 'login' }: AdminPageProps) {
           />
         )}
 
-        {/* Sidebar Navigation */}
         <aside
           className={`fixed lg:static inset-y-0 left-0 z-50 w-64 bg-[#102A43] text-white flex flex-col transition-transform duration-200 lg:translate-x-0 ${
             sidebarOpen ? 'translate-x-0' : '-translate-x-full'
@@ -986,6 +1150,7 @@ export function AdminPage({ mode = 'login' }: AdminPageProps) {
           </div>
 
           <div className="p-4 border-t border-slate-800 space-y-2">
+            <p className="text-[11px] text-slate-400 truncate px-1">{session.user.email}</p>
             <Link
               to="/"
               className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-200 border border-slate-700 hover:border-[#39BFD8] rounded-md transition-colors"
@@ -1004,7 +1169,6 @@ export function AdminPage({ mode = 'login' }: AdminPageProps) {
           </div>
         </aside>
 
-        {/* Main Panel */}
         <div className="flex-1 flex flex-col min-w-0">
           <header className="h-16 bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3">
@@ -1032,12 +1196,12 @@ export function AdminPage({ mode = 'login' }: AdminPageProps) {
           </header>
 
           <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-6xl w-full mx-auto">
-            {backendNotice && (
-              <div className="mb-6 p-4 rounded-lg bg-amber-50 border border-amber-200 text-sm text-amber-900 flex items-start gap-2.5">
-                <AlertCircle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+            {dbError && (
+              <div className="mb-6 p-4 rounded-lg bg-red-50 border border-red-200 text-sm text-red-800 flex items-start gap-2.5">
+                <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
                 <div>
-                  <p className="font-semibold">Server Database Configuration Notice</p>
-                  <p className="text-xs mt-0.5">{backendNotice}</p>
+                  <p className="font-semibold">Supabase Query Error</p>
+                  <p className="text-xs mt-0.5">{dbError}</p>
                 </div>
               </div>
             )}
@@ -1172,7 +1336,7 @@ export function AdminPage({ mode = 'login' }: AdminPageProps) {
                           onChange={(e) =>
                             setAdForm((prev) => ({ ...prev, title: e.target.value }))
                           }
-                          placeholder="e.g. Pure Water. Better Living."
+                          placeholder="e.g. PURE WATER. BETTER LIVING."
                           className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
                         />
                       </div>
@@ -1236,7 +1400,7 @@ export function AdminPage({ mode = 'login' }: AdminPageProps) {
 
                       <div>
                         <label className="block text-xs font-semibold text-[#102A43] mb-1">
-                          Upload Poster Image or Enter URL *
+                          Upload Poster Image (`advertisement-posters`) or Enter URL *
                         </label>
                         <div className="space-y-2">
                           <label className="flex items-center justify-center gap-2 px-4 py-2 border border-dashed border-slate-300 rounded-md text-xs font-semibold text-[#1769D2] hover:bg-[#F4F9FC] cursor-pointer">
@@ -1245,7 +1409,15 @@ export function AdminPage({ mode = 'login' }: AdminPageProps) {
                             <input
                               type="file"
                               accept="image/*"
-                              onChange={(e) => handleAdImageUpload(e.target.files)}
+                              onChange={async (e) => {
+                                const urls = await uploadFilesToStorage(
+                                  e.target.files,
+                                  'advertisement-posters'
+                                );
+                                if (urls.length > 0) {
+                                  setAdForm((prev) => ({ ...prev, imageUrl: urls[0] }));
+                                }
+                              }}
                               className="hidden"
                             />
                           </label>
@@ -1256,7 +1428,6 @@ export function AdminPage({ mode = 'login' }: AdminPageProps) {
                             onChange={(e) =>
                               setAdForm((prev) => ({ ...prev, imageUrl: e.target.value }))
                             }
-                            placeholder="/images/ads/ad-premium-purifier.svg"
                             className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md"
                           />
                         </div>
@@ -1332,15 +1503,11 @@ export function AdminPage({ mode = 'login' }: AdminPageProps) {
                     </form>
                   </div>
 
-                  {/* Advertisement List */}
                   <div className="lg:col-span-7 space-y-3">
                     {advertisements.length === 0 ? (
                       <div className="bg-white p-8 rounded-lg border border-slate-200 text-center">
                         <p className="text-sm font-semibold text-[#102A43]">
-                          No custom advertisements in database yet
-                        </p>
-                        <p className="text-xs text-slate-500 mt-1">
-                          Add a poster on the left to override or extend the default campaign banners.
+                          No custom advertisements in Supabase yet
                         </p>
                       </div>
                     ) : (
@@ -1436,7 +1603,6 @@ export function AdminPage({ mode = 'login' }: AdminPageProps) {
                   </div>
                 </div>
 
-                {/* Preview Modal */}
                 {previewAd && (
                   <div
                     className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#102A43]/60"
@@ -1476,50 +1642,142 @@ export function AdminPage({ mode = 'login' }: AdminPageProps) {
             {/* TAB: IMAGE MANAGEMENT */}
             {activeTab === 'images' && (
               <div className="space-y-6 animate-page-enter">
-                <div className="bg-white p-6 rounded-lg border border-slate-200 shadow-xs">
-                  <h2 className="text-base font-bold text-[#102A43]">Upload New Images</h2>
-                  <p className="text-xs text-slate-500 mt-1">
-                    Upload product photos or advertisement posters to Supabase Storage (`product-images`).
-                  </p>
-                  <label className="mt-4 inline-flex items-center gap-2 px-5 py-2.5 border border-dashed border-slate-300 rounded-md text-sm font-semibold text-[#1769D2] hover:bg-[#F4F9FC] cursor-pointer">
+                <div className="bg-white p-6 rounded-lg border border-slate-200 shadow-xs space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <h2 className="text-base font-bold text-[#102A43]">Supabase Storage Manager</h2>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Upload, inspect, copy URLs, or delete images across your storage buckets.
+                      </p>
+                    </div>
+                    <select
+                      value={selectedBucket}
+                      onChange={(e) => setSelectedBucket(e.target.value as StorageBucket)}
+                      className="px-3 py-2 text-sm border border-slate-300 rounded-md bg-white"
+                    >
+                      <option value="product-images">Bucket: product-images</option>
+                      <option value="advertisement-posters">Bucket: advertisement-posters</option>
+                      <option value="service-images">Bucket: service-images</option>
+                      <option value="website-assets">Bucket: website-assets</option>
+                    </select>
+                  </div>
+                  <label className="inline-flex items-center gap-2 px-5 py-2.5 border border-dashed border-slate-300 rounded-md text-sm font-semibold text-[#1769D2] hover:bg-[#F4F9FC] cursor-pointer">
                     <Upload className="w-4 h-4" />
-                    <span>{uploadingImage ? 'Uploading...' : 'Select Image Files'}</span>
+                    <span>{uploadingImage ? 'Uploading...' : `Upload to ${selectedBucket}`}</span>
                     <input
                       type="file"
                       accept="image/*"
                       multiple
-                      onChange={(e) => uploadFilesToServer(e.target.files)}
+                      onChange={(e) => uploadFilesToStorage(e.target.files, selectedBucket)}
                       className="hidden"
                     />
                   </label>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-                  {uploadedGallery.map((url) => (
-                    <div
-                      key={url}
-                      className="bg-white border border-slate-200 rounded-lg overflow-hidden flex flex-col"
-                    >
-                      <div className="bg-[#F4F9FC] aspect-[4/3] p-3 flex items-center justify-center">
-                        <img src={url} alt="Asset" className="w-full h-full object-contain" />
+                {bucketFiles.length === 0 ? (
+                  <div className="bg-white p-10 rounded-lg border border-slate-200 text-center">
+                    <p className="text-sm font-semibold text-[#102A43]">
+                      No uploaded files in {selectedBucket}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+                    {bucketFiles.map((file) => (
+                      <div
+                        key={`${file.bucket}-${file.name}`}
+                        className="bg-white border border-slate-200 rounded-lg overflow-hidden flex flex-col"
+                      >
+                        <div className="bg-[#F4F9FC] aspect-[4/3] p-3 flex items-center justify-center">
+                          <img
+                            src={file.url}
+                            alt={file.name}
+                            className="w-full h-full object-contain"
+                          />
+                        </div>
+                        <div className="p-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
+                          <span className="text-[11px] text-slate-500 truncate">{file.name}</span>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard?.writeText(file.url);
+                                showToast('Image URL copied', 'info');
+                              }}
+                              aria-label="Copy URL"
+                              className="p-1 text-[#1769D2] hover:bg-[#F4F9FC] rounded"
+                            >
+                              <Copy className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteBucketFile(file.bucket, file.name)}
+                              aria-label="Delete image"
+                              className="p-1 text-red-600 hover:bg-red-50 rounded"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
                       </div>
-                      <div className="p-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
-                        <span className="text-[11px] text-slate-500 truncate">{url}</span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            navigator.clipboard?.writeText(url);
-                            showToast('Image URL copied', 'info');
-                          }}
-                          aria-label="Copy URL"
-                          className="p-1 text-[#1769D2] hover:bg-[#F4F9FC] rounded shrink-0"
-                        >
-                          <Copy className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* TAB: ENQUIRIES */}
+            {activeTab === 'enquiries' && (
+              <div className="space-y-4 animate-page-enter">
+                <div>
+                  <h2 className="text-lg font-bold text-[#102A43]">
+                    Customer Enquiries &amp; Contact Messages
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Enquiries submitted from the Contact Page are stored in Supabase `customer_enquiries`.
+                  </p>
                 </div>
+                {enquiries.length === 0 ? (
+                  <div className="bg-white p-10 rounded-lg border border-slate-200 text-center">
+                    <p className="text-sm font-semibold text-[#102A43]">No enquiries received yet</p>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {enquiries.map((enq) => (
+                      <div
+                        key={enq.id}
+                        className="bg-white p-5 rounded-lg border border-slate-200 shadow-xs flex flex-col sm:flex-row sm:items-start justify-between gap-4"
+                      >
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2">
+                            <span className="text-sm font-bold text-[#102A43]">
+                              {enq.customerName}
+                            </span>
+                            <span className="text-xs text-slate-500">• {enq.phone}</span>
+                          </div>
+                          <p className="text-xs font-semibold text-[#1769D2]">{enq.subject}</p>
+                          <p className="text-sm text-slate-600">{enq.message}</p>
+                          <p className="text-[11px] text-slate-400">
+                            {new Date(enq.createdAt).toLocaleString('en-IN')}
+                          </p>
+                        </div>
+                        <select
+                          value={enq.status}
+                          onChange={(e) =>
+                            handleEnquiryStatusChange(
+                              enq.id,
+                              e.target.value as CustomerEnquiry['status']
+                            )
+                          }
+                          className="px-3 py-1.5 text-xs font-semibold bg-[#F4F9FC] border border-slate-300 rounded-md capitalize self-start"
+                        >
+                          <option value="new">New</option>
+                          <option value="contacted">Contacted</option>
+                          <option value="resolved">Resolved</option>
+                        </select>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 
@@ -1717,7 +1975,7 @@ export function AdminPage({ mode = 'login' }: AdminPageProps) {
 
                     <div>
                       <label className="block text-xs font-semibold text-[#102A43] mb-1.5">
-                        Product Images (Multiple Supported)
+                        Product Images (`product-images`)
                       </label>
                       <div className="flex flex-wrap items-center gap-3">
                         <label className="inline-flex items-center gap-2 px-4 py-2 border border-dashed border-slate-300 rounded-md text-xs font-semibold text-[#1769D2] hover:bg-[#F4F9FC] cursor-pointer">
@@ -1727,7 +1985,18 @@ export function AdminPage({ mode = 'login' }: AdminPageProps) {
                             type="file"
                             accept="image/*"
                             multiple
-                            onChange={(e) => handleProductImageUpload(e.target.files)}
+                            onChange={async (e) => {
+                              const urls = await uploadFilesToStorage(
+                                e.target.files,
+                                'product-images'
+                              );
+                              if (urls.length > 0) {
+                                setProductForm((prev) => ({
+                                  ...prev,
+                                  images: [...prev.images, ...urls],
+                                }));
+                              }
+                            }}
                             className="hidden"
                           />
                         </label>
@@ -1896,7 +2165,7 @@ export function AdminPage({ mode = 'login' }: AdminPageProps) {
                               <td className="py-3 px-4">
                                 <div className="flex items-center gap-3">
                                   <img
-                                    src={item.images[0] || '/images/ro-purifier.svg'}
+                                    src={item.images[0] || '/images/ro-purifier.jpg'}
                                     alt={item.name}
                                     className="w-11 h-11 object-contain bg-[#F4F9FC] rounded p-1 shrink-0"
                                   />
@@ -2147,6 +2416,16 @@ export function AdminPage({ mode = 'login' }: AdminPageProps) {
                         className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
                       />
                     </div>
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#102A43]">
+                      <input
+                        type="checkbox"
+                        checked={serviceForm.isEnabled}
+                        onChange={(e) =>
+                          setServiceForm((prev) => ({ ...prev, isEnabled: e.target.checked }))
+                        }
+                      />
+                      <span>Enabled on Storefront</span>
+                    </label>
                     <button
                       type="submit"
                       disabled={submitting}
@@ -2169,7 +2448,18 @@ export function AdminPage({ mode = 'login' }: AdminPageProps) {
                           {srv.description}
                         </p>
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleService(srv)}
+                          className={`px-2.5 py-1 text-xs font-semibold rounded border ${
+                            srv.isEnabled !== false
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-slate-100 text-slate-600 border-slate-200'
+                          }`}
+                        >
+                          {srv.isEnabled !== false ? 'Enabled' : 'Disabled'}
+                        </button>
                         <button
                           type="button"
                           onClick={() =>
@@ -2181,6 +2471,7 @@ export function AdminPage({ mode = 'login' }: AdminPageProps) {
                               benefitsText: srv.benefits.join('\n'),
                               image: srv.image,
                               sortOrder: srv.sortOrder,
+                              isEnabled: srv.isEnabled !== false,
                             })
                           }
                           className="p-2 text-[#1769D2] hover:bg-[#F4F9FC] rounded"
@@ -2206,7 +2497,7 @@ export function AdminPage({ mode = 'login' }: AdminPageProps) {
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 animate-page-enter">
                 <div className="lg:col-span-5 bg-white p-6 rounded-lg border border-slate-200">
                   <h2 className="text-lg font-bold text-[#102A43]">
-                    {testimonialForm.id ? 'Edit Testimonial' : 'Add Verified Customer Review'}
+                    {testimonialForm.id ? 'Edit Review' : 'Add Verified Customer Review'}
                   </h2>
                   <form onSubmit={handleSaveTestimonial} className="mt-4 space-y-4">
                     <div>
@@ -2273,6 +2564,34 @@ export function AdminPage({ mode = 'login' }: AdminPageProps) {
                         className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
                       />
                     </div>
+                    <div className="flex gap-5">
+                      <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#102A43]">
+                        <input
+                          type="checkbox"
+                          checked={testimonialForm.isApproved}
+                          onChange={(e) =>
+                            setTestimonialForm((prev) => ({
+                              ...prev,
+                              isApproved: e.target.checked,
+                            }))
+                          }
+                        />
+                        <span>Approved</span>
+                      </label>
+                      <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#102A43]">
+                        <input
+                          type="checkbox"
+                          checked={testimonialForm.isPublished}
+                          onChange={(e) =>
+                            setTestimonialForm((prev) => ({
+                              ...prev,
+                              isPublished: e.target.checked,
+                            }))
+                          }
+                        />
+                        <span>Published</span>
+                      </label>
+                    </div>
                     <button
                       type="submit"
                       disabled={submitting}
@@ -2287,14 +2606,36 @@ export function AdminPage({ mode = 'login' }: AdminPageProps) {
                   {testimonials.map((t) => (
                     <div
                       key={t.id}
-                      className="bg-white p-4 rounded-lg border border-slate-200 flex items-start justify-between gap-4"
+                      className="bg-white p-4 rounded-lg border border-slate-200 flex flex-col sm:flex-row sm:items-start justify-between gap-4"
                     >
                       <div>
                         <p className="text-sm font-semibold text-[#102A43]">{t.customerName}</p>
                         <p className="text-xs text-slate-500">{t.location}</p>
                         <p className="text-xs text-slate-600 mt-1.5">{t.comment}</p>
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleReviewField(t, 'is_approved', !t.isApproved)}
+                          className={`px-2.5 py-1 text-xs font-semibold rounded border ${
+                            t.isApproved
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-amber-50 text-amber-700 border-amber-200'
+                          }`}
+                        >
+                          {t.isApproved ? 'Approved' : 'Pending'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleReviewField(t, 'is_published', !t.isPublished)}
+                          className={`px-2.5 py-1 text-xs font-semibold rounded border ${
+                            t.isPublished
+                              ? 'bg-blue-50 text-[#1769D2] border-blue-200'
+                              : 'bg-slate-100 text-slate-600 border-slate-200'
+                          }`}
+                        >
+                          {t.isPublished ? 'Published' : 'Hidden'}
+                        </button>
                         <button
                           type="button"
                           onClick={() =>
@@ -2305,6 +2646,8 @@ export function AdminPage({ mode = 'login' }: AdminPageProps) {
                               rating: t.rating,
                               comment: t.comment,
                               isPlaceholder: t.isPlaceholder,
+                              isApproved: Boolean(t.isApproved),
+                              isPublished: Boolean(t.isPublished),
                             })
                           }
                           className="p-2 text-[#1769D2] hover:bg-[#F4F9FC] rounded"
@@ -2327,32 +2670,153 @@ export function AdminPage({ mode = 'login' }: AdminPageProps) {
 
             {/* TAB: WEBSITE SETTINGS */}
             {activeTab === 'settings' && (
-              <div className="bg-white p-6 rounded-lg border border-slate-200 shadow-xs space-y-4 animate-page-enter">
-                <h2 className="text-lg font-bold text-[#102A43]">Website &amp; Business Settings</h2>
+              <form
+                onSubmit={handleSaveSettings}
+                className="bg-white p-6 rounded-lg border border-slate-200 shadow-xs space-y-5 animate-page-enter"
+              >
+                <div>
+                  <h2 className="text-lg font-bold text-[#102A43]">
+                    Website &amp; Business Settings
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Update contact details, WhatsApp number, address, and opening hours in Supabase{' '}
+                    <code>website_settings</code>.
+                  </p>
+                </div>
+
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-                  <div className="p-4 rounded-md bg-[#F4F9FC] border border-slate-200">
-                    <p className="text-xs font-semibold uppercase text-slate-500">Business Name</p>
-                    <p className="mt-1 font-semibold text-[#102A43]">{BUSINESS_CONFIG.officialName}</p>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#102A43] mb-1">
+                      Business Name
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={settingsForm.businessName}
+                      onChange={(e) =>
+                        setSettingsForm((prev) => ({ ...prev, businessName: e.target.value }))
+                      }
+                      className="w-full px-3 py-2 border border-slate-300 rounded-md"
+                    />
                   </div>
-                  <div className="p-4 rounded-md bg-[#F4F9FC] border border-slate-200">
-                    <p className="text-xs font-semibold uppercase text-slate-500">Phone &amp; WhatsApp</p>
-                    <p className="mt-1 font-semibold text-[#102A43]">{BUSINESS_CONFIG.phoneDisplay}</p>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#102A43] mb-1">
+                      Tagline
+                    </label>
+                    <input
+                      type="text"
+                      value={settingsForm.tagline}
+                      onChange={(e) =>
+                        setSettingsForm((prev) => ({ ...prev, tagline: e.target.value }))
+                      }
+                      className="w-full px-3 py-2 border border-slate-300 rounded-md"
+                    />
                   </div>
-                  <div className="p-4 rounded-md bg-[#F4F9FC] border border-slate-200">
-                    <p className="text-xs font-semibold uppercase text-slate-500">Email</p>
-                    <p className="mt-1 font-semibold text-[#102A43]">{BUSINESS_CONFIG.email}</p>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#102A43] mb-1">
+                      Display Phone
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={settingsForm.phoneDisplay}
+                      onChange={(e) =>
+                        setSettingsForm((prev) => ({ ...prev, phoneDisplay: e.target.value }))
+                      }
+                      className="w-full px-3 py-2 border border-slate-300 rounded-md"
+                    />
                   </div>
-                  <div className="p-4 rounded-md bg-[#F4F9FC] border border-slate-200">
-                    <p className="text-xs font-semibold uppercase text-slate-500">Map Coordinates</p>
-                    <p className="mt-1 font-semibold text-[#102A43]">
-                      {BUSINESS_CONFIG.maps.coordinates.lat}, {BUSINESS_CONFIG.maps.coordinates.lng}
-                    </p>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#102A43] mb-1">
+                      WhatsApp Number (e.g. 919489669650)
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={settingsForm.whatsappNumber}
+                      onChange={(e) =>
+                        setSettingsForm((prev) => ({ ...prev, whatsappNumber: e.target.value }))
+                      }
+                      className="w-full px-3 py-2 border border-slate-300 rounded-md"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#102A43] mb-1">
+                      Email Address
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      value={settingsForm.email}
+                      onChange={(e) =>
+                        setSettingsForm((prev) => ({ ...prev, email: e.target.value }))
+                      }
+                      className="w-full px-3 py-2 border border-slate-300 rounded-md"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#102A43] mb-1">
+                      Google Maps Place URL
+                    </label>
+                    <input
+                      type="url"
+                      value={settingsForm.mapsPlaceUrl}
+                      onChange={(e) =>
+                        setSettingsForm((prev) => ({ ...prev, mapsPlaceUrl: e.target.value }))
+                      }
+                      className="w-full px-3 py-2 border border-slate-300 rounded-md"
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="block text-xs font-semibold text-[#102A43] mb-1">
+                      Full Business Address
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={settingsForm.addressFull}
+                      onChange={(e) =>
+                        setSettingsForm((prev) => ({ ...prev, addressFull: e.target.value }))
+                      }
+                      className="w-full px-3 py-2 border border-slate-300 rounded-md"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#102A43] mb-1">
+                      Weekday Hours
+                    </label>
+                    <input
+                      type="text"
+                      value={settingsForm.hoursWeekdays}
+                      onChange={(e) =>
+                        setSettingsForm((prev) => ({ ...prev, hoursWeekdays: e.target.value }))
+                      }
+                      className="w-full px-3 py-2 border border-slate-300 rounded-md"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-[#102A43] mb-1">
+                      Sunday Hours
+                    </label>
+                    <input
+                      type="text"
+                      value={settingsForm.hoursSunday}
+                      onChange={(e) =>
+                        setSettingsForm((prev) => ({ ...prev, hoursSunday: e.target.value }))
+                      }
+                      className="w-full px-3 py-2 border border-slate-300 rounded-md"
+                    />
                   </div>
                 </div>
-                <p className="text-xs text-slate-500">
-                  Update centralized business settings in <code>src/config/business.ts</code>.
-                </p>
-              </div>
+
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="px-6 py-2.5 text-sm font-semibold text-white bg-[#1769D2] hover:bg-[#1254AA] rounded-md active:scale-[0.98] disabled:opacity-60"
+                >
+                  {submitting ? 'Saving...' : 'Save Website Settings'}
+                </button>
+              </form>
             )}
           </main>
         </div>
