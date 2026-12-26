@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 380" fill="none">
+  <rect width="480" height="380" fill="#F4F9FC" rx="8" />
+  <ellipse cx="240" cy="340" rx="110" ry="12" fill="#102A43" fill-opacity="0.08" />
+  <!-- Vessel -->
+  <rect x="172" y="88" width="136" height="246" rx="24" fill="#102A43" />
+  <!-- Control Valve Head -->
+  <rect x="204" y="48" width="72" height="44" rx="6" fill="#FFFFFF" stroke="#D9E6F2" stroke-width="2" />
+  <rect x="216" y="60" width="48" height="18" rx="3" fill="#1769D2" />
+  <rect x="224" y="66" width="32" height="6" rx="2" fill="#39BFD8" />
+  <!-- Vessel Highlight Band -->
+  <rect x="172" y="150" width="136" height="42" fill="#1769D2" fill-opacity="0.45" />
+  <rect x="208" y="166" width="64" height="10" rx="5" fill="#39BFD8" />
+</svg>

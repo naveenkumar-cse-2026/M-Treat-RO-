@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 380" fill="none">
+  <rect width="480" height="380" fill="#F4F9FC" rx="8" />
+  <ellipse cx="240" cy="336" rx="115" ry="12" fill="#102A43" fill-opacity="0.08" />
+  <rect x="155" y="48" width="170" height="278" rx="12" fill="#FFFFFF" stroke="#D9E6F2" stroke-width="2" />
+  <rect x="155" y="48" width="170" height="44" rx="12" fill="#102A43" />
+  <rect x="155" y="78" width="170" height="14" fill="#102A43" />
+  <!-- Alkaline pH Indicator -->
+  <rect x="178" y="114" width="124" height="104" rx="8" fill="#F4F9FC" stroke="#D9E6F2" stroke-width="1.5" />
+  <circle cx="240" cy="166" r="28" fill="#39BFD8" fill-opacity="0.16" stroke="#39BFD8" stroke-width="2" />
+  <circle cx="240" cy="166" r="14" fill="#1769D2" />
+  <rect x="194" y="238" width="92" height="64" rx="6" fill="#102A43" />
+  <rect x="234" y="244" width="12" height="14" rx="2" fill="#39BFD8" />
+</svg>

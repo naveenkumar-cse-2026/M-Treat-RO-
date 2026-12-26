@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 380" fill="none">
+  <rect width="480" height="380" fill="#F4F9FC" rx="8" />
+  <ellipse cx="240" cy="336" rx="108" ry="12" fill="#102A43" fill-opacity="0.08" />
+  <rect x="164" y="60" width="152" height="264" rx="12" fill="#FFFFFF" stroke="#D9E6F2" stroke-width="2" />
+  <rect x="164" y="60" width="152" height="34" rx="12" fill="#102A43" />
+  <rect x="164" y="82" width="152" height="12" fill="#102A43" />
+  <rect x="186" y="114" width="108" height="106" rx="6" fill="#F4F9FC" stroke="#D9E6F2" stroke-width="1.5" />
+  <line x1="204" y1="136" x2="276" y2="136" stroke="#39BFD8" stroke-width="3" stroke-linecap="round" />
+  <line x1="204" y1="154" x2="276" y2="154" stroke="#1769D2" stroke-width="3" stroke-linecap="round" />
+  <line x1="204" y1="172" x2="276" y2="172" stroke="#39BFD8" stroke-width="3" stroke-linecap="round" />
+  <line x1="204" y1="190" x2="276" y2="190" stroke="#102A43" stroke-width="3" stroke-linecap="round" />
+  <rect x="200" y="238" width="80" height="62" rx="6" fill="#102A43" />
+  <rect x="235" y="244" width="10" height="14" rx="2" fill="#BCCCDC" />
+</svg>

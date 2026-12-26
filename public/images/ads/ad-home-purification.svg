@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 620" fill="none">
+  <rect width="1200" height="620" fill="#FFFFFF" rx="12" />
+  <rect x="0" y="0" width="1200" height="14" fill="#1769D2" />
+  <rect x="0" y="606" width="1200" height="14" fill="#102A43" />
+  <!-- Left Editorial -->
+  <text x="80" y="108" fill="#1769D2" font-family="Inter, Arial, sans-serif" font-size="14" font-weight="700" letter-spacing="2.5">HOME WATER PURIFICATION</text>
+  <text x="80" y="178" fill="#102A43" font-family="Plus Jakarta Sans, Inter, Arial, sans-serif" font-size="48" font-weight="800">Modern Purifiers</text>
+  <text x="80" y="236" fill="#102A43" font-family="Plus Jakarta Sans, Inter, Arial, sans-serif" font-size="48" font-weight="800">Built for Your Kitchen.</text>
+  <text x="80" y="294" fill="#486581" font-family="Inter, Arial, sans-serif" font-size="19">RO, UV, UF, Alkaline, and Copper purifiers</text>
+  <text x="80" y="324" fill="#486581" font-family="Inter, Arial, sans-serif" font-size="19">paired with professional installation &amp; service.</text>
+  <!-- CTA Tag -->
+  <rect x="80" y="376" width="276" height="52" rx="6" fill="#102A43" />
+  <text x="218" y="408" text-anchor="middle" fill="#FFFFFF" font-family="Inter, Arial, sans-serif" font-size="16" font-weight="700">RO Installation &amp; Care</text>
+  <text x="80" y="514" fill="#102A43" font-family="Inter, Arial, sans-serif" font-size="15" font-weight="600">M TREAT RO SYSTEMS • +91 9489669650</text>
+  <!-- Right Kitchen Counter Stage -->
+  <rect x="640" y="64" width="490" height="492" rx="12" fill="#F4F9FC" stroke="#D9E6F2" stroke-width="2" />
+  <rect x="640" y="440" width="490" height="116" fill="#E2EEF6" />
+  <ellipse cx="885" cy="442" rx="125" ry="12" fill="#102A43" fill-opacity="0.12" />
+  <!-- Wall-mounted Purifier -->
+  <rect x="780" y="106" width="210" height="320" rx="16" fill="#FFFFFF" stroke="#BCCCDC" stroke-width="2" />
+  <rect x="780" y="106" width="210" height="46" rx="16" fill="#102A43" />
+  <rect x="780" y="138" width="210" height="14" fill="#102A43" />
+  <rect x="820" y="128" width="130" height="4" rx="2" fill="#39BFD8" />
+  <rect x="804" y="176" width="162" height="128" rx="8" fill="#F4F9FC" stroke="#D9E6F2" />
+  <circle cx="885" cy="240" r="32" fill="#1769D2" fill-opacity="0.12" stroke="#1769D2" stroke-width="2" />
+  <circle cx="885" cy="240" r="14" fill="#39BFD8" />
+  <rect x="824" y="328" width="122" height="78" rx="6" fill="#102A43" />
+  <rect x="879" y="334" width="12" height="16" rx="2" fill="#BCCCDC" />
+</svg>

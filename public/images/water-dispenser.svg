@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 380" fill="none">
+  <rect width="480" height="380" fill="#F4F9FC" rx="8" />
+  <ellipse cx="240" cy="342" rx="95" ry="12" fill="#102A43" fill-opacity="0.08" />
+  <!-- Standing Dispenser -->
+  <rect x="180" y="44" width="120" height="292" rx="10" fill="#FFFFFF" stroke="#D9E6F2" stroke-width="2" />
+  <rect x="180" y="44" width="120" height="36" rx="10" fill="#102A43" />
+  <rect x="180" y="68" width="120" height="12" fill="#102A43" />
+  <!-- Hot & Cold Taps -->
+  <rect x="196" y="100" width="88" height="72" rx="6" fill="#102A43" />
+  <circle cx="220" cy="116" r="5" fill="#E12D39" />
+  <circle cx="260" cy="116" r="5" fill="#39BFD8" />
+  <rect x="216" y="130" width="8" height="16" rx="2" fill="#BCCCDC" />
+  <rect x="256" y="130" width="8" height="16" rx="2" fill="#BCCCDC" />
+  <!-- Lower Cabinet -->
+  <rect x="196" y="192" width="88" height="124" rx="4" fill="#F4F9FC" stroke="#D9E6F2" stroke-width="1.5" />
+</svg>

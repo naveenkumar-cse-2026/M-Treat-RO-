@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 620" fill="none">
+  <rect width="1200" height="620" fill="#F4F9FC" rx="12" />
+  <rect x="44" y="44" width="1112" height="532" rx="10" fill="#FFFFFF" stroke="#D9E6F2" stroke-width="2" />
+  <!-- Left Product Stage -->
+  <rect x="44" y="44" width="460" height="532" rx="10" fill="#102A43" />
+  <ellipse cx="274" cy="482" rx="128" ry="14" fill="#06121E" fill-opacity="0.55" />
+  <rect x="174" y="106" width="200" height="362" rx="14" fill="#FFFFFF" />
+  <rect x="174" y="106" width="200" height="48" rx="14" fill="#1769D2" />
+  <rect x="174" y="138" width="200" height="16" fill="#1769D2" />
+  <rect x="214" y="128" width="120" height="4" rx="2" fill="#39BFD8" />
+  <rect x="198" y="178" width="152" height="142" rx="8" fill="#F4F9FC" stroke="#D9E6F2" />
+  <circle cx="274" cy="249" r="36" fill="#39BFD8" fill-opacity="0.18" stroke="#39BFD8" stroke-width="2" />
+  <path d="M274 226C274 226 258 244 258 255C258 263.837 265.163 271 274 271C282.837 271 290 263.837 290 255C290 244 274 226 274 226Z" fill="#1769D2" />
+  <rect x="216" y="344" width="116" height="92" rx="8" fill="#102A43" />
+  <rect x="268" y="352" width="12" height="18" rx="2" fill="#BCCCDC" />
+  <!-- Right Editorial Copy -->
+  <text x="560" y="124" fill="#1769D2" font-family="Inter, Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="2.5">PURE DRINKING WATER CAMPAIGN</text>
+  <text x="560" y="188" fill="#102A43" font-family="Plus Jakarta Sans, Inter, Arial, sans-serif" font-size="44" font-weight="800">Safe &amp; Clean Water</text>
+  <text x="560" y="242" fill="#102A43" font-family="Plus Jakarta Sans, Inter, Arial, sans-serif" font-size="44" font-weight="800">For Every Glass.</text>
+  <text x="560" y="294" fill="#486581" font-family="Inter, Arial, sans-serif" font-size="18">Designed to address common water impurities:</text>
+  <!-- Contaminant Grid -->
+  <rect x="560" y="330" width="160" height="44" rx="6" fill="#F4F9FC" stroke="#D9E6F2" />
+  <text x="640" y="357" text-anchor="middle" fill="#102A43" font-family="Inter, Arial, sans-serif" font-size="15" font-weight="600">Sand &amp; Dust</text>
+  <rect x="736" y="330" width="160" height="44" rx="6" fill="#F4F9FC" stroke="#D9E6F2" />
+  <text x="816" y="357" text-anchor="middle" fill="#102A43" font-family="Inter, Arial, sans-serif" font-size="15" font-weight="600">Dirt &amp; Rust</text>
+  <rect x="912" y="330" width="190" height="44" rx="6" fill="#F4F9FC" stroke="#D9E6F2" />
+  <text x="1007" y="357" text-anchor="middle" fill="#102A43" font-family="Inter, Arial, sans-serif" font-size="15" font-weight="600">Bacteria &amp; Viruses</text>
+  <rect x="560" y="424" width="542" height="1" fill="#E2EEF6" />
+  <text x="560" y="472" fill="#102A43" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="700">M TREAT RO SYSTEMS</text>
+  <text x="560" y="502" fill="#486581" font-family="Inter, Arial, sans-serif" font-size="15">We Provide Purifier &amp; Solution for Safe &amp; Clean Water.</text>
+</svg>

@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 620" fill="none">
+  <defs>
+    <linearGradient id="bgNavy" x1="0" y1="0" x2="1200" y2="620" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0B1F33" />
+      <stop offset="1" stop-color="#102A43" />
+    </linearGradient>
+    <radialGradient id="studioGlow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(880 310) rotate(90) scale(260 280)">
+      <stop offset="0" stop-color="#39BFD8" stop-opacity="0.22" />
+      <stop offset="1" stop-color="#102A43" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="bodyWhite" x1="760" y1="90" x2="1000" y2="510" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF" />
+      <stop offset="1" stop-color="#EBF3FA" />
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="620" fill="url(#bgNavy)" rx="12" />
+  <rect width="1200" height="620" fill="url(#studioGlow)" rx="12" />
+  <!-- Editorial Grid Accent -->
+  <line x1="72" y1="76" x2="152" y2="76" stroke="#39BFD8" stroke-width="3" />
+  <text x="72" y="108" fill="#39BFD8" font-family="Inter, Arial, sans-serif" font-size="14" font-weight="700" letter-spacing="3">M TREAT RO SYSTEMS</text>
+  <text x="72" y="196" fill="#FFFFFF" font-family="Plus Jakarta Sans, Inter, Arial, sans-serif" font-size="56" font-weight="800">PURE WATER.</text>
+  <text x="72" y="264" fill="#FFFFFF" font-family="Plus Jakarta Sans, Inter, Arial, sans-serif" font-size="56" font-weight="800">BETTER LIVING.</text>
+  <text x="72" y="322" fill="#BCCCDC" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="400">Multi-stage RO + UV + UF purification engineered</text>
+  <text x="72" y="352" fill="#BCCCDC" font-family="Inter, Arial, sans-serif" font-size="20" font-weight="400">for clean, safe everyday drinking water.</text>
+  <!-- Feature Pills -->
+  <rect x="72" y="400" width="146" height="38" rx="6" fill="#172B4D" stroke="#39BFD8" stroke-opacity="0.45" />
+  <text x="145" y="424" text-anchor="middle" fill="#FFFFFF" font-family="Inter, Arial, sans-serif" font-size="13" font-weight="600">RO + UV + UF</text>
+  <rect x="232" y="400" width="180" height="38" rx="6" fill="#172B4D" stroke="#39BFD8" stroke-opacity="0.45" />
+  <text x="322" y="424" text-anchor="middle" fill="#FFFFFF" font-family="Inter, Arial, sans-serif" font-size="13" font-weight="600">Home &amp; Commercial</text>
+  <!-- Contact Strip -->
+  <text x="72" y="534" fill="#9FB3C8" font-family="Inter, Arial, sans-serif" font-size="14" font-weight="500">Edappadi, Salem • +91 9489669650</text>
+  <!-- Studio Product Render -->
+  <ellipse cx="880" cy="526" rx="150" ry="18" fill="#06121E" fill-opacity="0.65" />
+  <rect x="760" y="92" width="240" height="416" rx="18" fill="url(#bodyWhite)" />
+  <path d="M760 110C760 100.059 768.059 92 778 92H982C991.941 92 1000 100.059 1000 110V154H760V110Z" fill="#1769D2" />
+  <rect x="810" y="120" width="140" height="5" rx="2.5" fill="#39BFD8" />
+  <rect x="790" y="182" width="180" height="162" rx="10" fill="#F4F9FC" stroke="#D9E6F2" stroke-width="1.5" />
+  <path d="M791 268C832 252 868 278 908 264C936 254 954 262 969 258V343H791V268Z" fill="#39BFD8" fill-opacity="0.24" />
+  <path d="M791 286C832 272 872 294 912 280C940 270 956 278 969 274V343H791V286Z" fill="#1769D2" fill-opacity="0.16" />
+  <rect x="808" y="370" width="144" height="106" rx="8" fill="#102A43" />
+  <rect x="872" y="378" width="16" height="22" rx="3" fill="#BCCCDC" />
+  <path d="M858 416H902L896 462H864L858 416Z" fill="#FFFFFF" fill-opacity="0.92" />
+  <path d="M860 432H900L896 462H864L860 432Z" fill="#39BFD8" fill-opacity="0.55" />
+</svg>
