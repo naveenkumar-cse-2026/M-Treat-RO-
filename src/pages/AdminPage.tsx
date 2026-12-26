@@ -1034,7 +1034,7 @@ export function AdminPage({ mode = 'login' }: AdminPageProps) {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="naveenkumar2k08@gmail.com"
-                    className="w-full px-3.5 py-2.5 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-[#1769D2]"
+                    className="w-full px-3.5 py-2.5 text-sm text-[#102A43] bg-white border border-slate-300 rounded-md focus:outline-none focus:border-[#1769D2]"
                   />
                 </div>
 
@@ -1053,7 +1053,7 @@ export function AdminPage({ mode = 'login' }: AdminPageProps) {
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="Enter administrator password"
-                      className="w-full pl-3.5 pr-11 py-2.5 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-[#1769D2]"
+                      className="w-full pl-3.5 pr-11 py-2.5 text-sm text-[#102A43] bg-white border border-slate-300 rounded-md focus:outline-none focus:border-[#1769D2]"
                     />
                     <button
                       type="button"

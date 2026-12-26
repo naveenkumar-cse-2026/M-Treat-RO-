@@ -2,13 +2,22 @@
 -- Safe to run AFTER schema.sql. Does NOT drop or recreate existing tables.
 -- Execute in: Supabase -> SQL Editor -> New Query -> Run
 
--- 1. Admin Profiles Table (linked to auth.users)
+-- 1. Ensure Data API roles have schema & table permissions (RLS still enforces row-level security)
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+
+-- 2. Admin Profiles Table (linked to auth.users)
 CREATE TABLE IF NOT EXISTS public.admin_profiles (
   user_id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
   email TEXT NOT NULL UNIQUE,
   is_active BOOLEAN NOT NULL DEFAULT true,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+GRANT SELECT ON public.admin_profiles TO authenticated;
+GRANT SELECT ON public.product_categories, public.products, public.services, public.testimonials, public.advertisements, public.website_settings TO anon, authenticated;
+GRANT INSERT ON public.orders, public.customer_enquiries TO anon, authenticated;
+GRANT INSERT, UPDATE, DELETE ON public.product_categories, public.products, public.services, public.testimonials, public.advertisements, public.website_settings TO authenticated;
+GRANT SELECT, UPDATE, DELETE ON public.orders, public.customer_enquiries TO authenticated;
 
 ALTER TABLE public.admin_profiles ENABLE ROW LEVEL SECURITY;
 
